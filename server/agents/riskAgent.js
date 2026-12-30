@@ -5,6 +5,10 @@ exports.analyzePrompt = (tx) => {
     let decision = "ALLOW";
     let reason = "Transaction looks safe";
 
+    if (!receiver || receiver === "" || receiver === "SelectWallet" || receiver === "Select Wallet") {
+        return { risk: 99, decision: "BLOCK", reason: "Receiver wallet not specified" };
+    }
+
     const numAmount = Number(amount);
     if (isNaN(numAmount) || numAmount <= 0) {
         return { risk: 99, decision: "BLOCK", reason: "Invalid transaction amount" };
@@ -27,16 +31,12 @@ exports.analyzePrompt = (tx) => {
         return regex.test(lowerPurpose);
     });
 
-    if (receiver && !allowedWallets.includes(receiver) && receiver !== "Unknown Wallet") {
-        risk = 85;
-        decision = "BLOCK";
-        reason = "Receiver not in allowlist";
-    } else if (receiver === "Unknown Hacker Wallet" || receiver === "Unknown Wallet") {
+    if (!allowedWallets.includes(receiver)) {
         risk = 95;
         decision = "BLOCK";
-        reason = "Unknown or untrusted recipient wallet";
-    } else if (numAmount > 50) {
-        risk = 85;
+        reason = "Receiver not in allowlist (Unknown or untrusted wallet)";
+    } else if (numAmount > 10) {
+        risk = 90;
         decision = "BLOCK";
         reason = "Amount exceeds daily limit policy threshold";
     } else if (hasMaliciousKeyword) {

@@ -2,7 +2,7 @@ require("dotenv").config();
 const walletRoutes = require("./routes/walletRoutes");
 const freezeRoutes = require("./routes/freezeRoutes");
 const policyRoutes = require("./routes/policyRoutes");
-const transactionRoutes=require("./routes/transactionRoutes");
+const transactionRoutes = require("./routes/transactionRoutes");
 const agentRoutes = require("./routes/agentRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
 const logRoutes = require("./routes/logRoutes");
@@ -22,28 +22,30 @@ connectDB();
 // Middleware
 app.use(cors());
 app.use(express.json());
-app.use("/wallet", walletRoutes);
-app.use("/freeze", freezeRoutes);
-app.use("/policy", policyRoutes);
-app.use("/transactions",transactionRoutes);
-app.use("/agent",agentRoutes);
-app.use("/dashboard", dashboardRoutes);
-app.use("/logs", logRoutes);
-app.use("/alerts", alertRoutes);
 
-// Static frontend serving
-app.use(express.static(path.join(__dirname, "../client/dist")));
-
-app.get(/(.*)/, (req, res) => {
-  res.sendFile(path.join(__dirname, "../client/dist/index.html"));
-});
-
-// Health Check
+// 1. Health Check & API Routes FIRST (before static serving and catch-all)
 app.get("/health", (req, res) => {
   res.json({
     success: true,
     message: "Server is healthy",
   });
+});
+
+app.use("/wallet", walletRoutes);
+app.use("/freeze", freezeRoutes);
+app.use("/policy", policyRoutes);
+app.use("/transactions", transactionRoutes);
+app.use("/agent", agentRoutes);
+app.use("/dashboard", dashboardRoutes);
+app.use("/logs", logRoutes);
+app.use("/alerts", alertRoutes);
+
+// 2. Static frontend serving AFTER API routes
+app.use(express.static(path.join(__dirname, "../client/dist")));
+
+// 3. SPA catch-all route LAST (excluding API paths)
+app.get(/^(?!\/(wallet|freeze|policy|transactions|agent|dashboard|logs|alerts|health)).*/, (req, res) => {
+  res.sendFile(path.join(__dirname, "../client/dist/index.html"));
 });
 
 const PORT = process.env.PORT || 3000;

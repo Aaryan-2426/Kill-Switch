@@ -25,30 +25,10 @@ exports.analyze = async (req, res) => {
         }
 
         const wallet = { frozen };
-        const policy = checkPolicy(wallet, ai);
+
+        // 1. Check Auto-Freeze FIRST if risk is high (>= 80)
         let autoFrozen = false;
-
-        if (wallet.frozen || !policy.allowed) {
-            const blockTx = {
-                action: "BLOCKED",
-                description: `Blocked: ${policy.reason}`,
-                txHash: "",
-                createdAt: new Date()
-            };
-            memoryTransactions.unshift(blockTx);
-            await Transaction.create(blockTx).catch(() => {});
-
-            return res.json({
-                success: false,
-                ai,
-                policy,
-                autoFrozen: false,
-                transferHash: null,
-                message: policy.reason
-            });
-        }
-
-        if (ai.risk >= 85 && !wallet.frozen) {
+        if (ai.risk >= 80 && !wallet.frozen) {
             try {
                 const tx = await contract.freeze();
                 if (tx && tx.wait) await tx.wait();
@@ -59,7 +39,7 @@ exports.analyze = async (req, res) => {
 
             const freezeTx = {
                 action: "AUTO FREEZE",
-                description: ai.reason,
+                description: `AI Auto-Freeze Triggered: ${ai.reason}`,
                 txHash: "0x1234567890abcdef",
                 createdAt: new Date()
             };
@@ -76,7 +56,7 @@ exports.analyze = async (req, res) => {
 
             const freezeAlert = {
                 level: "HIGH",
-                message: `AI blocked transaction & frozen: ${ai.reason}`,
+                message: `AI blocked transaction and auto-froze wallet: ${ai.reason}`,
                 createdAt: new Date()
             };
             memoryAlerts.unshift(freezeAlert);
@@ -85,52 +65,82 @@ exports.analyze = async (req, res) => {
             return res.json({
                 success: false,
                 ai,
-                policy,
+                policy: { allowed: false, reason: "Wallet auto-frozen due to high threat risk" },
                 autoFrozen: true,
                 transferHash: null,
                 message: "High risk detected. Transaction blocked and wallet auto-frozen."
             });
         }
 
-        let transferHash = null;
-        if (ai.decision === "ALLOW" && policy.allowed) {
-            const walletMap = {
-                "Vendor Wallet": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-                "Treasury Wallet": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-                "Savings Wallet": "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
-            };
-
-            const recipient = walletMap[receiver] || "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
-
-            try {
-                const { ethers } = require("ethers");
-                const tx = await contract.secureTransfer(
-                    recipient,
-                    ethers.parseEther((amount || "1").toString())
-                );
-                if (tx && tx.wait) await tx.wait();
-                transferHash = tx?.hash || "0xabcdef1234567890";
-            } catch (e) {
-                transferHash = "0xabcdef1234567890";
-            }
-
-            const transferTx = {
-                action: "TRANSFER",
-                description: `${amount} ETH sent to ${receiver}`,
-                txHash: transferHash,
+        // 2. Check general policy
+        const policy = checkPolicy(wallet, ai);
+        if (wallet.frozen || !policy.allowed) {
+            const blockTx = {
+                action: "BLOCKED",
+                description: `Blocked: ${policy.reason || ai.reason}`,
+                txHash: "",
                 createdAt: new Date()
             };
-            memoryTransactions.unshift(transferTx);
-            await Transaction.create(transferTx).catch(() => {});
+            memoryTransactions.unshift(blockTx);
+            await Transaction.create(blockTx).catch(() => {});
 
-            const transferLog = {
-                action: "TRANSFER",
-                description: `${amount} ETH sent to ${receiver}`,
-                createdAt: new Date()
-            };
-            memoryLogs.unshift(transferLog);
-            await Log.create(transferLog).catch(() => {});
+            return res.json({
+                success: false,
+                ai,
+                policy,
+                autoFrozen: false,
+                transferHash: null,
+                message: policy.reason || ai.reason
+            });
         }
+
+        // 3. Execute Transfer if approved
+        let transferHash = null;
+        const walletMap = {
+            "Vendor Wallet": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "Treasury Wallet": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            "Savings Wallet": "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+        };
+
+        const recipient = walletMap[receiver];
+        if (!recipient) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid recipient address mapping"
+            });
+        }
+
+        try {
+            const { ethers } = require("ethers");
+            const tx = await contract.secureTransfer(
+                recipient,
+                ethers.parseEther((amount || "1").toString())
+            );
+            if (tx && tx.wait) await tx.wait();
+            transferHash = tx?.hash || "0xabcdef1234567890";
+        } catch (e) {
+            return res.status(500).json({
+                success: false,
+                message: "Secure transfer failed on-chain: " + e.message
+            });
+        }
+
+        const transferTx = {
+            action: "TRANSFER",
+            description: `${amount} ETH sent to ${receiver}`,
+            txHash: transferHash,
+            createdAt: new Date()
+        };
+        memoryTransactions.unshift(transferTx);
+        await Transaction.create(transferTx).catch(() => {});
+
+        const transferLog = {
+            action: "TRANSFER",
+            description: `${amount} ETH sent to ${receiver}`,
+            createdAt: new Date()
+        };
+        memoryLogs.unshift(transferLog);
+        await Log.create(transferLog).catch(() => {});
 
         res.json({
             success: true,
@@ -141,7 +151,7 @@ exports.analyze = async (req, res) => {
         });
 
     } catch (err) {
-        res.json({
+        res.status(500).json({
             success: false,
             message: err.message
         });
