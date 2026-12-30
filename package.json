@@ -1,0 +1,11 @@
+{
+  "name": "kill-switch-app",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "cd client && bun install && bun run build",
+    "start": "node server/app.js",
+    "dev": "node server/app.js"
+  },
+  "dependencies": {}
+}

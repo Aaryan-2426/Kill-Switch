@@ -23,6 +23,11 @@ function PromptBox({ setResult }) {
             });
 
             setResult(data);
+            if (data.ai?.decision === "ALLOW") {
+                toast.success("Transaction Approved & Executed!");
+            } else {
+                toast.error(`Threat Blocked: ${data.ai?.reason}`);
+            }
 
         } catch (err) {
 

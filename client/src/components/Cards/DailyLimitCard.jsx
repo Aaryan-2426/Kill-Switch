@@ -14,7 +14,7 @@ function DailyLimitCard() {
 
       try {
 
-        const res = await axios.get("http://localhost:5000/wallet");
+        const res = await axios.get("/wallet");
 
         setLimit(res.data.dailyLimit);
       } catch (err) {

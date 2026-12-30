@@ -2,31 +2,29 @@ import { FaEthereum } from "react-icons/fa";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { BrowserProvider, formatEther } from "ethers";
+import { getWallet } from "../../services/walletService";
 
 function BalanceCard() {
 
-  const [balance, setBalance] = useState("Loading...");
+  const [balance, setBalance] = useState("100.0");
 
   useEffect(() => {
 
     async function loadBalance() {
 
       try {
-
-        if (!window.ethereum) return;
-
-        const provider = new BrowserProvider(window.ethereum);
-
-        const signer = await provider.getSigner();
-
-        const address = await signer.getAddress();
-
-        const bal = await provider.getBalance(address);
-        console.log(address);
-        console.log(formatEther(bal));
-
-        setBalance(Number(formatEther(bal)).toFixed(4));
-
+        if (window.ethereum) {
+          const provider = new BrowserProvider(window.ethereum);
+          const signer = await provider.getSigner();
+          const address = await signer.getAddress();
+          const bal = await provider.getBalance(address);
+          setBalance(Number(formatEther(bal)).toFixed(4));
+          return;
+        }
+        const data = await getWallet();
+        if (data && data.balance) {
+          setBalance(data.balance);
+        }
       } catch (err) {
         console.log(err);
       }
@@ -52,16 +50,8 @@ function BalanceCard() {
         <FaEthereum className="text-cyan-400 text-xl" />
       </div>
 
-      <p className="text-cyan-400 mt-3 font-semibold">
-        {balance==="Loading..." ? (
-
-<div className="animate-pulse h-6 w-24 rounded bg-zinc-700"/>
-
-) : (
-
-balance
-
-)} ETH
+      <p className="text-cyan-400 mt-3 font-semibold text-lg">
+        {balance} ETH
       </p>
 
     </motion.div>

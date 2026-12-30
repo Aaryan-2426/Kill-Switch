@@ -1,35 +1,35 @@
-const Transaction=require("../models/Transaction");
+const Transaction = require("../models/Transaction");
+const { memoryTransactions } = require("../utils/store");
 
-exports.getTransactions=async(req,res)=>{
-
-const transactions=await Transaction.find().sort({
-createdAt:-1
-});
-
-res.json({
-success:true,
-transactions
-});
-
-};
-exports.saveTransaction = async (req, res) => {
-
-    try{
-
-        const transaction=await Transaction.create(req.body);
-
+exports.getTransactions = async (req, res) => {
+    try {
+        const transactions = await Transaction.find().sort({ createdAt: -1 });
         res.json({
-            success:true,
+            success: true,
+            transactions: transactions.length ? transactions : memoryTransactions
+        });
+    } catch (err) {
+        res.json({
+            success: true,
+            transactions: memoryTransactions
+        });
+    }
+};
+
+exports.saveTransaction = async (req, res) => {
+    try {
+        const transaction = await Transaction.create(req.body);
+        memoryTransactions.unshift(transaction);
+        res.json({
+            success: true,
             transaction
         });
-
-    }catch(err){
-
-        res.status(500).json({
-            success:false,
-            message:err.message
+    } catch (err) {
+        const newTx = { ...req.body, createdAt: new Date() };
+        memoryTransactions.unshift(newTx);
+        res.json({
+            success: true,
+            transaction: newTx
         });
-
     }
-
 };

@@ -6,13 +6,13 @@ exports.checkPolicy = (wallet, ai) => {
 
             allowed: false,
 
-            reason: "Wallet Frozen"
+            reason: "Wallet is currently Frozen"
 
         };
 
     }
 
-    if (ai.risk >= 80) {
+    if (ai.decision === "BLOCK" || ai.risk >= 80) {
 
         return {
 

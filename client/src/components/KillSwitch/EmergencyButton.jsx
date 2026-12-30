@@ -14,7 +14,7 @@ function EmergencyButton() {
 
       setLoading(true);
 
-      const res = await axios.post("http://localhost:5000/freeze/freeze");
+      const res = await axios.post("/freeze/freeze");
 
       toast.success(res.data.message);
       window.location.reload();
@@ -37,7 +37,7 @@ function EmergencyButton() {
 
       setLoading(true);
 
-      const res = await axios.post("http://localhost:5000/freeze/unfreeze");
+      const res = await axios.post("/freeze/unfreeze");
 
       toast.success(res.data.message);
       window.location.reload();

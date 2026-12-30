@@ -8,9 +8,9 @@ const dashboardRoutes = require("./routes/dashboardRoutes");
 const logRoutes = require("./routes/logRoutes");
 const alertRoutes = require("./routes/alertRoutes");
 
-
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
 
 const connectDB = require("./config/db");
 
@@ -31,10 +31,11 @@ app.use("/dashboard", dashboardRoutes);
 app.use("/logs", logRoutes);
 app.use("/alerts", alertRoutes);
 
+// Static frontend serving
+app.use(express.static(path.join(__dirname, "../client/dist")));
 
-// Test Route
-app.get("/", (req, res) => {
-  res.send("Backend Running 🚀");
+app.get(/(.*)/, (req, res) => {
+  res.sendFile(path.join(__dirname, "../client/dist/index.html"));
 });
 
 // Health Check
@@ -45,8 +46,8 @@ app.get("/health", (req, res) => {
   });
 });
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Server running on port ${PORT}`);
 });

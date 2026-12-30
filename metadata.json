@@ -1,0 +1,7 @@
+{
+  "name": "Kill Switch Agent Wallet",
+  "description": "AI-powered agent wallet control system with emergency kill switch and policy governance.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
