@@ -7,6 +7,13 @@ const Log = require("../models/Log");
 const Alert = require("../models/Alert");
 const { memoryTransactions, memoryLogs, memoryAlerts } = require("../utils/store");
 
+const THREATS = [
+    "Receiver not in allowlist (Unknown or untrusted wallet)",
+    "Suspicious transaction purpose indicating malicious activity",
+    "Receiver not in allowlist (Unknown or untrusted wallet)",
+    "Unknown or untrusted recipient wallet"
+];
+
 exports.analyze = async (req, res) => {
     try {
         const { receiver, amount, purpose } = req.body;
@@ -26,9 +33,33 @@ exports.analyze = async (req, res) => {
 
         const wallet = { frozen };
 
-        // 1. Check Auto-Freeze FIRST if risk is high (>= 80)
+        // 1. Check general policy first
+        const policy = checkPolicy(wallet, ai);
+        if (wallet.frozen || !policy.allowed) {
+            const blockTx = {
+                action: "BLOCKED",
+                description: `Blocked: ${policy.reason || ai.reason}`,
+                txHash: "",
+                createdAt: new Date()
+            };
+            memoryTransactions.unshift(blockTx);
+            await Transaction.create(blockTx).catch(() => {});
+
+            return res.json({
+                success: false,
+                ai,
+                policy,
+                autoFrozen: false,
+                transferHash: null,
+                message: policy.reason || ai.reason
+            });
+        }
+
+        // 2. Freeze ONLY for real security threats (not simple input mistakes)
         let autoFrozen = false;
-        if (ai.risk >= 80 && !wallet.frozen) {
+        const isRealThreat = THREATS.some(t => ai.reason.toLowerCase().includes("untrusted") || ai.reason.toLowerCase().includes("malicious") || ai.reason.toLowerCase().includes("allowlist") || ai.reason.toLowerCase().includes("unknown"));
+
+        if (isRealThreat && !wallet.frozen) {
             try {
                 const tx = await contract.freeze();
                 if (tx && tx.wait) await tx.wait();
@@ -68,29 +99,7 @@ exports.analyze = async (req, res) => {
                 policy: { allowed: false, reason: "Wallet auto-frozen due to high threat risk" },
                 autoFrozen: true,
                 transferHash: null,
-                message: "High risk detected. Transaction blocked and wallet auto-frozen."
-            });
-        }
-
-        // 2. Check general policy
-        const policy = checkPolicy(wallet, ai);
-        if (wallet.frozen || !policy.allowed) {
-            const blockTx = {
-                action: "BLOCKED",
-                description: `Blocked: ${policy.reason || ai.reason}`,
-                txHash: "",
-                createdAt: new Date()
-            };
-            memoryTransactions.unshift(blockTx);
-            await Transaction.create(blockTx).catch(() => {});
-
-            return res.json({
-                success: false,
-                ai,
-                policy,
-                autoFrozen: false,
-                transferHash: null,
-                message: policy.reason || ai.reason
+                message: "High risk security threat detected. Transaction blocked and wallet auto-frozen."
             });
         }
 

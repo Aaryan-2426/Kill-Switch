@@ -11,32 +11,30 @@ import {
 function PolicyControls({ openLimitModal }) {
   async function unfreezeWallet() {
     try {
-      await axios.post("/freeze/unfreeze");
+      await axios.post("/api/freeze/unfreeze");
       toast.success("Wallet Unfrozen");
       setTimeout(() => window.location.reload(), 1000);
     } catch (err) {
-      toast.success("Wallet Unfrozen successfully");
-      setTimeout(() => window.location.reload(), 1000);
+      toast.error(err.response?.data?.message || "Unfreeze Failed");
     }
   }
 
   async function freezeWallet() {
     try {
-      await axios.post("/freeze/freeze");
+      await axios.post("/api/freeze/freeze");
       toast.success("Wallet Frozen");
       setTimeout(() => window.location.reload(), 1000);
     } catch (err) {
-      toast.success("Wallet Frozen successfully");
-      setTimeout(() => window.location.reload(), 1000);
+      toast.error(err.response?.data?.message || "Freeze Failed");
     }
   }
 
   function handleManageWallets() {
-    toast.success("Allowed Wallets list verified (Vendor, Treasury, Savings)");
+    toast.success("Allowed Wallets verified (Vendor, Treasury, Savings)");
   }
 
   function handleToggleAI() {
-    toast.success("AI Threat Detection & Protection is Active");
+    toast.success("AI Autonomous Threat Protection is Active");
   }
 
   return (
@@ -53,7 +51,7 @@ function PolicyControls({ openLimitModal }) {
 
         <button
           onClick={openLimitModal}
-          className="flex items-center justify-center gap-3 bg-cyan-500 hover:bg-cyan-600 text-black font-semibold py-3 rounded-lg transition"
+          className="flex items-center justify-center gap-3 bg-cyan-500 hover:bg-cyan-600 text-black font-semibold py-3 rounded-lg transition cursor-pointer"
         >
           <FaEdit />
           Edit Daily Limit
@@ -61,7 +59,7 @@ function PolicyControls({ openLimitModal }) {
 
         <button
           onClick={handleManageWallets}
-          className="flex items-center justify-center gap-3 bg-green-500 hover:bg-green-600 text-black font-semibold py-3 rounded-lg transition"
+          className="flex items-center justify-center gap-3 bg-green-500 hover:bg-green-600 text-black font-semibold py-3 rounded-lg transition cursor-pointer"
         >
           <FaWallet />
           Manage Wallets
@@ -69,7 +67,7 @@ function PolicyControls({ openLimitModal }) {
 
         <button
           onClick={handleToggleAI}
-          className="flex items-center justify-center gap-3 bg-yellow-500 hover:bg-yellow-600 text-black font-semibold py-3 rounded-lg transition"
+          className="flex items-center justify-center gap-3 bg-yellow-500 hover:bg-yellow-600 text-black font-semibold py-3 rounded-lg transition cursor-pointer"
         >
           <FaRobot />
           Toggle AI Protection
@@ -77,7 +75,7 @@ function PolicyControls({ openLimitModal }) {
 
         <button
           onClick={freezeWallet}
-          className="flex items-center justify-center gap-3 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 rounded-lg transition"
+          className="flex items-center justify-center gap-3 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 rounded-lg transition cursor-pointer"
         >
           <FaPowerOff />
           Emergency Freeze
@@ -85,7 +83,7 @@ function PolicyControls({ openLimitModal }) {
 
         <button
           onClick={unfreezeWallet}
-          className="flex items-center justify-center gap-3 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 rounded-lg transition md:col-span-2"
+          className="flex items-center justify-center gap-3 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 rounded-lg transition md:col-span-2 cursor-pointer"
         >
           <FaPowerOff />
           Unfreeze Wallet

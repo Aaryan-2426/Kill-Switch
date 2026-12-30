@@ -14,7 +14,7 @@ function EmergencyButton() {
 
       setLoading(true);
 
-      const res = await axios.post("/freeze/freeze");
+      const res = await axios.post("/api/freeze/freeze");
 
       toast.success(res.data.message);
       window.location.reload();
@@ -37,7 +37,7 @@ function EmergencyButton() {
 
       setLoading(true);
 
-      const res = await axios.post("/freeze/unfreeze");
+      const res = await axios.post("/api/freeze/unfreeze");
 
       toast.success(res.data.message);
       window.location.reload();
@@ -73,7 +73,7 @@ function EmergencyButton() {
         }}
         onClick={freezeWallet}
         disabled={loading}
-        className="w-52 h-52 rounded-full bg-red-600 hover:bg-red-700 text-white flex flex-col items-center justify-center shadow-2xl"
+        className="w-52 h-52 rounded-full bg-red-600 hover:bg-red-700 text-white flex flex-col items-center justify-center shadow-2xl cursor-pointer"
       >
 
         <FaPowerOff className="text-6xl mb-4" />
@@ -92,12 +92,12 @@ function EmergencyButton() {
         onClick={unfreezeWallet}
         className="mt-6 px-6 py-3 rounded-lg bg-green-600 hover:bg-green-700 text-white hover:shadow-red-500/60
 hover:scale-105
-transition-all duration-300"
+transition-all duration-300 cursor-pointer"
       >
         UNFREEZE
       </button>
 
-      <span className="text-2xl font-bold tracking-[0.25em] text-red-400">
+      <span className="text-2xl font-bold tracking-[0.25em] text-red-400 mt-4">
         EMERGENCY KILL SWITCH
       </span>
 

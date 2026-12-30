@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API = "/logs";
+const API = "/api/logs";
 
 export const getLogs = async () => {
 

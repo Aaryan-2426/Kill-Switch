@@ -23,28 +23,28 @@ connectDB();
 app.use(cors());
 app.use(express.json());
 
-// 1. Health Check & API Routes FIRST (before static serving and catch-all)
-app.get("/health", (req, res) => {
+// 1. API Routes under /api
+app.get("/api/health", (req, res) => {
   res.json({
     success: true,
     message: "Server is healthy",
   });
 });
 
-app.use("/wallet", walletRoutes);
-app.use("/freeze", freezeRoutes);
-app.use("/policy", policyRoutes);
-app.use("/transactions", transactionRoutes);
-app.use("/agent", agentRoutes);
-app.use("/dashboard", dashboardRoutes);
-app.use("/logs", logRoutes);
-app.use("/alerts", alertRoutes);
+app.use("/api/wallet", walletRoutes);
+app.use("/api/freeze", freezeRoutes);
+app.use("/api/policy", policyRoutes);
+app.use("/api/transactions", transactionRoutes);
+app.use("/api/agent", agentRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/logs", logRoutes);
+app.use("/api/alerts", alertRoutes);
 
-// 2. Static frontend serving AFTER API routes
+// 2. Static frontend serving
 app.use(express.static(path.join(__dirname, "../client/dist")));
 
-// 3. SPA catch-all route LAST (excluding API paths)
-app.get(/^(?!\/(wallet|freeze|policy|transactions|agent|dashboard|logs|alerts|health)).*/, (req, res) => {
+// 3. SPA catch-all route for frontend client-side routing (any route not starting with /api)
+app.get(/^(?!\/api).*/, (req, res) => {
   res.sendFile(path.join(__dirname, "../client/dist/index.html"));
 });
 

@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API = "/alerts";
+const API = "/api/alerts";
 
 export const getAlerts = async () => {
 
