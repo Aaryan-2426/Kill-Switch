@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import { getTransactions } from "../../services/transactionService";
 
 function TransactionHistory() {
 
@@ -11,11 +11,11 @@ function TransactionHistory() {
 
       try {
 
-        const res = await axios.get(
-          "/transactions"
-        );
+        const res = await getTransactions();
 
-        setTransactions(res.data.transactions);
+        if (res && res.transactions) {
+          setTransactions(res.transactions);
+        }
 
       } catch (err) {
 
@@ -72,7 +72,7 @@ function TransactionHistory() {
               >
 
                 <td className="py-4">
-                  {new Date(tx.createdAt).toLocaleString()}
+                  {new Date(tx.createdAt || Date.now()).toLocaleString()}
                 </td>
 
                 <td className="font-semibold">
@@ -89,7 +89,7 @@ function TransactionHistory() {
 
               <span
               className={`px-3 py-1 rounded-full text-xs font-bold ${
-              tx.action==="FREEZE"
+              tx.action==="FREEZE" || tx.action==="AUTO FREEZE"
               ?"bg-red-600 text-white"
               :tx.action==="UNFREEZE"
               ?"bg-green-600 text-white"

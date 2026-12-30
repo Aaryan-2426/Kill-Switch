@@ -1,12 +1,11 @@
 import { FaChartLine } from "react-icons/fa";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import axios from "axios";
-
+import { getWallet } from "../../services/walletService";
 
 function DailyLimitCard() {
 
-  const [limit, setLimit] = useState("Loading...");
+  const [limit, setLimit] = useState("10");
 
   useEffect(() => {
 
@@ -14,9 +13,11 @@ function DailyLimitCard() {
 
       try {
 
-        const res = await axios.get("/wallet");
+        const res = await getWallet();
 
-        setLimit(res.data.dailyLimit);
+        if (res && res.dailyLimit) {
+          setLimit(res.dailyLimit);
+        }
       } catch (err) {
 
         console.log(err);
@@ -48,7 +49,7 @@ function DailyLimitCard() {
 
       <p className="text-cyan-400 text-2xl font-bold mt-4">
         {limit === "Loading..."
-          ? "Loading..."
+          ? "10 ETH"
           : `${Number(limit).toFixed(0)} ETH`}
       </p>
     </motion.div>
