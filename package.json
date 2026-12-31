@@ -3,9 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "build": "cd client && bun install && bun run build",
+    "build": "cd client && npm install && npm run build",
     "start": "node server/app.js",
-    "dev": "node server/app.js"
+    "dev": "node server/app.js",
+    "test:server": "npm --prefix server test",
+    "test:blockchain": "npm --prefix blockchain exec hardhat test"
   },
   "dependencies": {}
 }

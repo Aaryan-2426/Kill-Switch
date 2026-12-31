@@ -1,46 +1,150 @@
+const fs = require("fs");
+const path = require("path");
 const { ethers } = require("ethers");
 require("dotenv").config();
 
-let contract = null;
-const rpcUrl = process.env.RPC_URL;
+const DEFAULT_ARTIFACT_PATH = path.resolve(
+  __dirname,
+  "../../blockchain/artifacts/contracts/AgentWallet.sol/AgentWallet.json"
+);
 
-if (rpcUrl && rpcUrl !== "http://127.0.0.1:8545") {
-  try {
-    const contractJson = require("../../blockchain/artifacts/contracts/AgentWallet.sol/AgentWallet.json");
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
-    const PRIVATE_KEY = process.env.PRIVATE_KEY || "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
-    const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
-    contract = new ethers.Contract(
-        process.env.CONTRACT_ADDRESS || "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-        contractJson.abi,
-        wallet
+function loadContractAbi(artifactPath = DEFAULT_ARTIFACT_PATH) {
+  if (!fs.existsSync(artifactPath)) {
+    throw new Error(
+      `AgentWallet artifact not found at ${artifactPath}. Run "npx hardhat compile" in blockchain/.`
     );
-  } catch (e) {
-    console.warn("⚠️ Blockchain contract not loaded — using mock blockchain");
   }
-} else {
-  console.log("ℹ️ No custom RPC_URL configured — running in secure simulated blockchain mode");
+  const artifact = JSON.parse(fs.readFileSync(artifactPath, "utf8"));
+  if (!Array.isArray(artifact.abi)) {
+    throw new Error(`Invalid contract artifact at ${artifactPath}: missing ABI array.`);
+  }
+  return artifact.abi;
 }
 
-const mockContract = new Proxy({}, {
-  get: (_, prop) => {
-    if (prop === 'runner') {
-      return {
-        provider: {
-          getBalance: async () => ethers.parseEther("100")
-        }
-      };
-    }
-    return async () => {
-      if (prop === 'frozen') return false;
-      if (prop === 'dailyLimit') return ethers.parseEther("10");
-      if (prop === 'owner') return "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92265";
-      if (prop === 'changeLimit' || prop === 'freeze' || prop === 'secureTransfer' || prop === 'unfreeze') {
-        return { wait: async () => ({ hash: "0x1234567890abcdef" }) };
-      }
-      return null;
+function createBlockchainClient(env = process.env, options = {}) {
+  const rpcUrl = (env.RPC_URL || "").trim();
+  const contractAddress = (env.CONTRACT_ADDRESS || "").trim();
+  const agentPrivateKey = (env.AGENT_PRIVATE_KEY || "").trim();
+
+  if (!rpcUrl) {
+    return {
+      configured: false,
+      hasAgentSigner: false,
+      rpcUrl: "",
+      contractAddress,
+      reason: "RPC_URL is not configured in server/.env",
+      provider: null,
+      readContract: null,
+      agentContract: null,
     };
   }
-});
 
-module.exports = contract || mockContract;
+  if (!contractAddress || !ethers.isAddress(contractAddress)) {
+    return {
+      configured: false,
+      hasAgentSigner: false,
+      rpcUrl,
+      contractAddress,
+      reason: "CONTRACT_ADDRESS is missing or invalid in server/.env",
+      provider: null,
+      readContract: null,
+      agentContract: null,
+    };
+  }
+
+  let abi;
+  try {
+    abi = options.abi || loadContractAbi(options.artifactPath);
+  } catch (err) {
+    return {
+      configured: false,
+      hasAgentSigner: false,
+      rpcUrl,
+      contractAddress,
+      reason: err.message,
+      provider: null,
+      readContract: null,
+      agentContract: null,
+    };
+  }
+
+  const provider = new ethers.JsonRpcProvider(rpcUrl);
+  const readContract = new ethers.Contract(contractAddress, abi, provider);
+
+  let agentContract = null;
+  if (agentPrivateKey) {
+    const agentWallet = new ethers.Wallet(agentPrivateKey, provider);
+    agentContract = new ethers.Contract(contractAddress, abi, agentWallet);
+  }
+
+  return {
+    configured: true,
+    hasAgentSigner: Boolean(agentContract),
+    rpcUrl,
+    contractAddress,
+    reason: null,
+    provider,
+    readContract,
+    agentContract,
+  };
+}
+
+const client = createBlockchainClient(process.env);
+
+if (!client.configured) {
+  console.warn(`⚠️ Blockchain not configured: ${client.reason}. No mock fallback is enabled.`);
+} else if (!client.hasAgentSigner) {
+  console.log(
+    `ℹ️ Connected to ${client.rpcUrl} in read-only mode (contract ${client.contractAddress}; AGENT_PRIVATE_KEY not set).`
+  );
+} else {
+  console.log(
+    `✅ Connected to ${client.rpcUrl} with agent signer (contract ${client.contractAddress}).`
+  );
+}
+
+// Fail explicitly instead of returning fake/simulated blockchain state.
+const unconfiguredProxy = new Proxy(
+  {},
+  {
+    get(_, prop) {
+      if (prop === "then" || prop === Symbol.toStringTag) return undefined;
+      if (prop === "isConfigured") return () => client.configured;
+      if (prop === "getClient") return () => client;
+      if (prop === "createBlockchainClient") return createBlockchainClient;
+      if (prop === "runner") {
+        return {
+          provider: {
+            getBalance: async () => {
+              throw new Error(`Blockchain not configured: ${client.reason}`);
+            },
+          },
+        };
+      }
+      return async () => {
+        throw new Error(`Blockchain not configured: ${client.reason}`);
+      };
+    },
+  }
+);
+
+const exportedContract = client.configured
+  ? client.agentContract || client.readContract
+  : unconfiguredProxy;
+
+if (client.configured) {
+  Object.defineProperty(exportedContract, "isConfigured", {
+    value: () => true,
+    enumerable: false,
+  });
+  Object.defineProperty(exportedContract, "getClient", {
+    value: () => client,
+    enumerable: false,
+  });
+  Object.defineProperty(exportedContract, "createBlockchainClient", {
+    value: createBlockchainClient,
+    enumerable: false,
+  });
+}
+
+module.exports = exportedContract;
