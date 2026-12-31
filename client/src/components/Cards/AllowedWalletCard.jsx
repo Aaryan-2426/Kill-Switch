@@ -1,11 +1,14 @@
 import { FaUsers } from "react-icons/fa";
-import { policyDetails } from "../../data/dummyData";
 import { motion } from "framer-motion";
+import { useWallet } from "../../context/WalletContext";
 
 function AllowedWalletCard() {
+  const { contractData, contractLoading, contractError } = useWallet();
+  const count = contractData?.allowedWallets?.length;
+
   return (
     <motion.div
-      whileHover={{ scale: 1.05 }}
+      whileHover={{ scale: 1.03 }}
       className="bg-zinc-900 rounded-xl p-6 border border-zinc-800 shadow-lg hover:border-cyan-500 transition-all duration-300"
     >
       <div className="flex justify-between items-center">
@@ -14,7 +17,7 @@ function AllowedWalletCard() {
       </div>
 
       <p className="text-green-400 text-2xl font-bold mt-4">
-        {policyDetails.allowedWallets}
+        {contractLoading ? "..." : contractError ? "--" : count ?? 0}
       </p>
     </motion.div>
   );

@@ -1,22 +1,33 @@
 import { useEffect, useState } from "react";
 import { getLogs } from "../../services/logService";
+import { getApiErrorMessage } from "../../services/api";
+import { useWallet } from "../../context/WalletContext";
 
 function ActivityLog() {
+  const { refreshKey } = useWallet();
   const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
+    let active = true;
     async function loadLogs() {
+      setLoading(true);
+      setError(null);
       try {
         const data = await getLogs();
-        if (data && data.logs) {
-          setLogs(data.logs);
-        }
+        if (active) setLogs(data.logs || []);
       } catch (err) {
-        console.log(err);
+        if (active) setError(getApiErrorMessage(err, "Unable to load logs"));
+      } finally {
+        if (active) setLoading(false);
       }
     }
     loadLogs();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
 
   return (
     <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6 shadow-lg">
@@ -24,34 +35,45 @@ function ActivityLog() {
         Recent Activity & Security Logs
       </h2>
 
-      <table className="w-full">
-        <thead>
-          <tr className="border-b border-zinc-700">
-            <th className="text-left py-3">Time</th>
-            <th className="text-left">Action</th>
-            <th className="text-left">Description</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {logs.length === 0 ? (
-            <tr>
-              <td colSpan="3" className="text-center py-6 text-gray-400">No activity logs recorded</td>
+      {loading ? (
+        <p className="text-gray-400 text-sm">Loading activity logs...</p>
+      ) : error ? (
+        <p className="text-red-400 text-sm">{error}</p>
+      ) : (
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-zinc-700 text-left text-sm text-gray-300">
+              <th className="py-3">Time</th>
+              <th>Action</th>
+              <th>Description</th>
             </tr>
-          ) : (
-            logs.map((log, index) => (
-              <tr
-                key={index}
-                className="border-b border-zinc-800 hover:bg-zinc-800 transition"
-              >
-                <td className="py-4 text-gray-400">{new Date(log.createdAt || Date.now()).toLocaleTimeString()}</td>
-                <td className="font-semibold text-cyan-400">{log.action}</td>
-                <td>{log.description}</td>
+          </thead>
+          <tbody>
+            {logs.length === 0 ? (
+              <tr>
+                <td colSpan="3" className="text-center py-6 text-gray-400">
+                  No activity logs recorded yet
+                </td>
               </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+            ) : (
+              logs.map((log, index) => (
+                <tr
+                  key={log._id || `${log.action}-${index}`}
+                  className="border-b border-zinc-800 hover:bg-zinc-800 transition text-sm"
+                >
+                  <td className="py-4 text-gray-400">
+                    {log.createdAt
+                      ? new Date(log.createdAt).toLocaleString()
+                      : "--"}
+                  </td>
+                  <td className="font-semibold text-cyan-400">{log.action}</td>
+                  <td>{log.description}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

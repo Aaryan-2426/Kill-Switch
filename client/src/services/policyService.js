@@ -1,11 +1,6 @@
-import axios from "axios";
+import api from "./api";
 
-export const updateLimit = async (limit) => {
-
-    const res = await axios.post(
-        "/api/policy/limit",
-        { limit }
-    );
-
-    return res.data;
+export const getPolicy = async () => {
+  const res = await api.get("/api/policy");
+  return res.data;
 };

@@ -298,7 +298,7 @@ test("evaluateWithGemini sends API key in header only and strips secrets from hi
     },
     {
       apiKey: FAKE_GEMINI_KEY,
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       timeoutMs: 2000,
       fetchImpl: mockFetch,
     }
@@ -315,6 +315,8 @@ test("evaluateWithGemini sends API key in header only and strips secrets from hi
   assert.equal(capturedHeaders["x-goog-api-key"], FAKE_GEMINI_KEY);
 
   const serializedBody = JSON.stringify(capturedBody);
+  assert.equal(Boolean(capturedBody.systemInstruction), true);
+  assert.equal("temperature" in (capturedBody.generationConfig || {}), false);
   assert.equal(serializedBody.includes(FAKE_GEMINI_KEY), false);
   assert.equal(serializedBody.includes("SECRET_SHOULD_NOT_BE_SENT"), false);
   assert.equal(serializedBody.includes("REQ_SHOULD_NOT_BE_SENT"), false);
@@ -461,7 +463,7 @@ test("AI-only BLOCK sends no transaction and does NOT freeze the wallet", async 
       source: "gemini",
       blockedBy: "AI",
       label: "Blocked by AI",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
     }),
   });
   try {
@@ -505,7 +507,7 @@ test("AI returning ALLOW with risk >= 80 is still blocked (AI can only be strict
       source: "gemini",
       blockedBy: null,
       label: "Allowed by AI",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
     }),
   });
   try {

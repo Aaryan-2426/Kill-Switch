@@ -1,57 +1,69 @@
 import { FaRadiation } from "react-icons/fa";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useWallet } from "../../context/WalletContext";
+import { getDashboardStats } from "../../services/dashboardService";
 
 function ThreatCard() {
+  const { contractData, refreshKey } = useWallet();
+  const [latestRisk, setLatestRisk] = useState(null);
 
-    const [risk] = useState(5);
-
-    let level = "LOW";
-    let color = "text-green-400";
-
-    if (risk >= 40)
-    {
-        level = "MEDIUM";
-        color = "text-yellow-400";
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const stats = await getDashboardStats();
+        const trend = stats.threatTrend || [];
+        const latest = trend.length ? trend[trend.length - 1].risk : 0;
+        if (active) setLatestRisk(latest);
+      } catch {
+        if (active) setLatestRisk(null);
+      }
     }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
 
-    if (risk >= 80)
-    {
-        level = "HIGH";
-        color = "text-red-400";
+  const effectiveRisk = contractData?.frozen ? 100 : latestRisk;
+
+  let level = "--";
+  let color = "text-gray-400";
+  if (effectiveRisk !== null) {
+    if (effectiveRisk >= 80) {
+      level = "HIGH";
+      color = "text-red-400";
+    } else if (effectiveRisk >= 40) {
+      level = "MEDIUM";
+      color = "text-yellow-400";
+    } else {
+      level = "LOW";
+      color = "text-green-400";
     }
+  }
 
-    return (
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="bg-zinc-900 rounded-xl p-6 border border-zinc-800 shadow-lg hover:border-cyan-500 transition-all duration-300"
+    >
+      <div className="flex justify-between">
+        <h3 className="text-gray-400">Threat Level</h3>
+        <FaRadiation className={`${color} text-xl`} />
+      </div>
 
-        <motion.div
-  initial={{ opacity: 0, y: 30 }}
-  animate={{ opacity: 1, y: 0 }}
-  transition={{ duration: 0.4 }}
-  whileHover={{ scale: 1.05 }}
-  whileTap={{ scale: 0.98 }}
-  className="bg-zinc-900 rounded-xl p-6 border border-zinc-800 shadow-lg hover:shadow-cyan-500/40 hover:border-cyan-500 hover:-translate-y-1 transition-all duration-300"
->
-
-            <div className="flex justify-between">
-
-                <h3 className="text-gray-400">
-                    Threat Level
-                </h3>
-
-                <FaRadiation className={color + " text-xl"} />
-
-            </div>
-
-            <p className={color + " mt-3 font-bold text-xl"}>
-
-                {level}
-
-            </p>
-
-        </motion.div>
-
-    );
-
+      <p className={`${color} mt-3 font-bold text-xl`}>{level}</p>
+      {effectiveRisk !== null && (
+        <p className="text-xs text-gray-400 mt-1">
+          {contractData?.frozen
+            ? "Wallet is frozen on-chain"
+            : `Latest avg risk: ${effectiveRisk}/100`}
+        </p>
+      )}
+    </motion.div>
+  );
 }
 
 export default ThreatCard;

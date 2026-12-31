@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { WalletProvider } from "./context/WalletContext";
 
 import Dashboard from "./pages/Dashboard";
 import Policies from "./pages/Policies";
@@ -9,16 +10,18 @@ import Settings from "./pages/Settings";
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/policies" element={<Policies />} />
-        <Route path="/transactions" element={<Transactions />} />
-        <Route path="/killswitch" element={<KillSwitch />} />
-        <Route path="/agent" element={<Agent />} />
-        <Route path="/settings" element={<Settings />} />
-      </Routes>
-    </BrowserRouter>
+    <WalletProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/policies" element={<Policies />} />
+          <Route path="/transactions" element={<Transactions />} />
+          <Route path="/killswitch" element={<KillSwitch />} />
+          <Route path="/agent" element={<Agent />} />
+          <Route path="/settings" element={<Settings />} />
+        </Routes>
+      </BrowserRouter>
+    </WalletProvider>
   );
 }
 

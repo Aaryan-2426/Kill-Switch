@@ -1,106 +1,84 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { FaPowerOff } from "react-icons/fa";
-import axios from "axios";
-import { useState } from "react";
 import toast from "react-hot-toast";
+import { useWallet } from "../../context/WalletContext";
+import { formatWeb3Error } from "../../contracts/agentWalletAbi";
 
 function EmergencyButton() {
-
+  const {
+    account,
+    isOwner,
+    wrongNetwork,
+    contractData,
+    executeOwnerAction,
+    connectWallet,
+    switchToTargetNetwork,
+  } = useWallet();
   const [loading, setLoading] = useState(false);
 
-  const freezeWallet = async () => {
-
+  const runAction = async (label, fn) => {
+    setLoading(true);
     try {
-
-      setLoading(true);
-
-      const res = await axios.post("/api/freeze/freeze");
-
-      toast.success(res.data.message);
-      window.location.reload();
-
+      await executeOwnerAction(label, fn);
     } catch (err) {
-
-      toast.error(err.response?.data?.message || err.message);
-
+      toast.error(formatWeb3Error(err));
     } finally {
-
       setLoading(false);
-
     }
-
   };
 
-  const unfreezeWallet = async () => {
-
-    try {
-
-      setLoading(true);
-
-      const res = await axios.post("/api/freeze/unfreeze");
-
-      toast.success(res.data.message);
-      window.location.reload();
-
-    } catch (err) {
-
-      toast.error(err.response?.data?.message || err.message);
-
-    } finally {
-
-      setLoading(false);
-
-    }
-
-  };
+  const disabled = loading || !account || !isOwner || wrongNetwork;
 
   return (
     <div className="flex flex-col items-center my-10">
-
       <motion.button
-        whileHover={{ scale: 1.08 }}
-        whileTap={{ scale: 0.95 }}
-        animate={{
-          boxShadow: [
-            "0 0 20px rgba(239,68,68,0.4)",
-            "0 0 40px rgba(239,68,68,0.8)",
-            "0 0 20px rgba(239,68,68,0.4)",
-          ],
-        }}
-        transition={{
-          duration: 2,
-          repeat: Infinity,
-        }}
-        onClick={freezeWallet}
-        disabled={loading}
-        className="w-52 h-52 rounded-full bg-red-600 hover:bg-red-700 text-white flex flex-col items-center justify-center shadow-2xl cursor-pointer"
+        whileHover={{ scale: disabled ? 1 : 1.06 }}
+        whileTap={{ scale: disabled ? 1 : 0.96 }}
+        onClick={() => runAction("Freeze Wallet", (c) => c.freeze())}
+        disabled={disabled}
+        className="w-52 h-52 rounded-full bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex flex-col items-center justify-center shadow-2xl cursor-pointer transition"
       >
-
         <FaPowerOff className="text-6xl mb-4" />
-
         <span className="text-xl font-bold">
           {loading ? "WAIT..." : "FREEZE"}
         </span>
-
-        <span className="text-sm">
-          WALLET
-        </span>
-
+        <span className="text-sm">WALLET (MetaMask)</span>
       </motion.button>
 
       <button
-        onClick={unfreezeWallet}
-        className="mt-6 px-6 py-3 rounded-lg bg-green-600 hover:bg-green-700 text-white hover:shadow-red-500/60
-hover:scale-105
-transition-all duration-300 cursor-pointer"
+        onClick={() => runAction("Unfreeze Wallet", (c) => c.unfreeze())}
+        disabled={disabled}
+        className="mt-6 px-6 py-3 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold transition cursor-pointer"
       >
-        UNFREEZE
+        UNFREEZE (MetaMask)
       </button>
 
-      <span className="text-2xl font-bold tracking-[0.25em] text-red-400 mt-4">
+      {!account && (
+        <button
+          onClick={connectWallet}
+          className="mt-4 px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-sm font-semibold cursor-pointer"
+        >
+          Connect Owner MetaMask Wallet
+        </button>
+      )}
+      {account && wrongNetwork && (
+        <button
+          onClick={switchToTargetNetwork}
+          className="mt-4 px-4 py-2 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-black text-sm font-semibold cursor-pointer"
+        >
+          Switch to Target Network
+        </button>
+      )}
+      {account && !wrongNetwork && !isOwner && contractData && (
+        <p className="mt-4 text-sm text-amber-300">
+          Only the contract owner ({contractData.owner}) can freeze or unfreeze.
+        </p>
+      )}
+
+      <span className="text-xl font-bold tracking-[0.2em] text-red-400 mt-4">
         EMERGENCY KILL SWITCH
       </span>
-
     </div>
   );
 }

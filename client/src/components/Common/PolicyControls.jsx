@@ -1,41 +1,33 @@
-import axios from "axios";
+import { useState } from "react";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
-import {
-  FaEdit,
-  FaWallet,
-  FaRobot,
-  FaPowerOff,
-} from "react-icons/fa";
+import { FaEdit, FaWallet, FaShieldAlt, FaPowerOff } from "react-icons/fa";
+import { useWallet } from "../../context/WalletContext";
+import { formatWeb3Error } from "../../contracts/agentWalletAbi";
 
-function PolicyControls({ openLimitModal }) {
-  async function unfreezeWallet() {
+function PolicyControls({ openLimitModal, openWalletsModal }) {
+  const {
+    account,
+    isOwner,
+    wrongNetwork,
+    contractData,
+    executeOwnerAction,
+  } = useWallet();
+  const [busy, setBusy] = useState(false);
+
+  const disabled = busy || !account || !isOwner || wrongNetwork;
+  const autoFreezeEnabled = contractData?.autoFreezeEnabled ?? true;
+
+  const runAction = async (label, fn) => {
+    setBusy(true);
     try {
-      await axios.post("/api/freeze/unfreeze");
-      toast.success("Wallet Unfrozen");
-      setTimeout(() => window.location.reload(), 1000);
+      await executeOwnerAction(label, fn);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Unfreeze Failed");
+      toast.error(formatWeb3Error(err));
+    } finally {
+      setBusy(false);
     }
-  }
-
-  async function freezeWallet() {
-    try {
-      await axios.post("/api/freeze/freeze");
-      toast.success("Wallet Frozen");
-      setTimeout(() => window.location.reload(), 1000);
-    } catch (err) {
-      toast.error(err.response?.data?.message || "Freeze Failed");
-    }
-  }
-
-  function handleManageWallets() {
-    toast.success("Allowed Wallets verified (Vendor, Treasury, Savings)");
-  }
-
-  function handleToggleAI() {
-    toast.success("AI Autonomous Threat Protection is Active");
-  }
+  };
 
   return (
     <motion.div
@@ -43,52 +35,71 @@ function PolicyControls({ openLimitModal }) {
       animate={{ opacity: 1, y: 0 }}
       className="bg-zinc-900 rounded-xl border border-zinc-800 p-6 mt-8"
     >
-      <h2 className="text-2xl font-bold mb-6">
-        Policy Controls
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+        <h2 className="text-2xl font-bold">Owner Policy Controls (MetaMask)</h2>
+        {!account ? (
+          <span className="text-xs text-amber-300">Connect MetaMask owner wallet</span>
+        ) : wrongNetwork ? (
+          <span className="text-xs text-yellow-300">Switch to target network</span>
+        ) : !isOwner ? (
+          <span className="text-xs text-amber-300">Connected wallet is not contract owner</span>
+        ) : (
+          <span className="text-xs text-green-400">Owner wallet ready</span>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
         <button
           onClick={openLimitModal}
-          className="flex items-center justify-center gap-3 bg-cyan-500 hover:bg-cyan-600 text-black font-semibold py-3 rounded-lg transition cursor-pointer"
+          disabled={disabled}
+          className="flex items-center justify-center gap-3 bg-cyan-500 hover:bg-cyan-600 disabled:opacity-40 disabled:cursor-not-allowed text-black font-semibold py-3 rounded-lg transition cursor-pointer"
         >
           <FaEdit />
           Edit Daily Limit
         </button>
 
         <button
-          onClick={handleManageWallets}
-          className="flex items-center justify-center gap-3 bg-green-500 hover:bg-green-600 text-black font-semibold py-3 rounded-lg transition cursor-pointer"
+          onClick={openWalletsModal}
+          disabled={disabled}
+          className="flex items-center justify-center gap-3 bg-green-500 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed text-black font-semibold py-3 rounded-lg transition cursor-pointer"
         >
           <FaWallet />
-          Manage Wallets
+          Manage Allowed Wallets
         </button>
 
         <button
-          onClick={handleToggleAI}
-          className="flex items-center justify-center gap-3 bg-yellow-500 hover:bg-yellow-600 text-black font-semibold py-3 rounded-lg transition cursor-pointer"
+          onClick={() =>
+            runAction(
+              autoFreezeEnabled ? "Disable Auto-Freeze" : "Enable Auto-Freeze",
+              (c) => c.setAutoFreeze(!autoFreezeEnabled)
+            )
+          }
+          disabled={disabled}
+          className="flex items-center justify-center gap-3 bg-yellow-500 hover:bg-yellow-600 disabled:opacity-40 disabled:cursor-not-allowed text-black font-semibold py-3 rounded-lg transition cursor-pointer"
         >
-          <FaRobot />
-          Toggle AI Protection
+          <FaShieldAlt />
+          {autoFreezeEnabled
+            ? "Disable On-Chain Auto-Freeze"
+            : "Enable On-Chain Auto-Freeze"}
         </button>
 
         <button
-          onClick={freezeWallet}
-          className="flex items-center justify-center gap-3 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 rounded-lg transition cursor-pointer"
+          onClick={() => runAction("Freeze Wallet", (c) => c.freeze())}
+          disabled={disabled}
+          className="flex items-center justify-center gap-3 bg-red-500 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition cursor-pointer"
         >
           <FaPowerOff />
           Emergency Freeze
         </button>
 
         <button
-          onClick={unfreezeWallet}
-          className="flex items-center justify-center gap-3 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 rounded-lg transition md:col-span-2 cursor-pointer"
+          onClick={() => runAction("Unfreeze Wallet", (c) => c.unfreeze())}
+          disabled={disabled}
+          className="flex items-center justify-center gap-3 bg-green-600 hover:bg-green-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition md:col-span-2 cursor-pointer"
         >
           <FaPowerOff />
           Unfreeze Wallet
         </button>
-
       </div>
     </motion.div>
   );

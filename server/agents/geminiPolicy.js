@@ -61,7 +61,7 @@ function buildGeminiPayload({
   ].join("\n");
 
   return {
-    system_instruction: {
+    systemInstruction: {
       parts: [{ text: SYSTEM_INSTRUCTION }],
     },
     contents: [
@@ -71,7 +71,6 @@ function buildGeminiPayload({
       },
     ],
     generationConfig: {
-      temperature: 0,
       maxOutputTokens: 256,
       responseMimeType: "application/json",
       responseSchema: {
@@ -161,7 +160,7 @@ async function evaluateWithGemini(input, options = {}) {
   const model = (
     options.model !== undefined
       ? options.model
-      : process.env.GEMINI_MODEL || "gemini-2.5-flash"
+      : process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"
   ).trim();
   const parsedTimeout = Number(
     options.timeoutMs !== undefined

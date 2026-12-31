@@ -208,7 +208,7 @@ async function startTestServer(overrides = {}) {
         source: "gemini",
         blockedBy: null,
         label: "Allowed by AI",
-        model: "gemini-2.5-flash",
+        model: "gemini-3.5-flash-lite",
       })),
     isDbConnected: () =>
       overrides.dbConnected !== undefined ? overrides.dbConnected : true,

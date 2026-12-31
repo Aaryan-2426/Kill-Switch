@@ -1,8 +1,10 @@
-import axios from "axios";
+import api from "./api";
 
-const API = "/api/agent";
+export const analyzePrompt = async (transaction, { token, idempotencyKey }) => {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
-export const analyzePrompt = async (transaction) => {
-    const res = await axios.post(`${API}/analyze`, transaction);
-    return res.data;
+  const res = await api.post("/api/agent/analyze", transaction, { headers });
+  return res.data;
 };
