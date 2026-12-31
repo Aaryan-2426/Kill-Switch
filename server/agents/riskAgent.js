@@ -1,9 +1,9 @@
 const { ethers } = require("ethers");
 
 /**
- * Deterministic pre-check rules run BEFORE any AI review (Gemini layer added in Step 4).
- * Uses real on-chain policy state (frozen, allowlist, dailyLimit, remainingLimit)
- * instead of hardcoded wallet names or thresholds.
+ * Deterministic pre-check rules run BEFORE the Gemini AI policy engine.
+ * Returns a ruleViolationCode so the controller knows whether to route an
+ * on-chain policy violation to the smart contract for persistent auto-freeze.
  */
 exports.analyzePrompt = (tx, walletState = null) => {
   const { receiver, amount, purpose = "" } = tx || {};
@@ -14,6 +14,9 @@ exports.analyzePrompt = (tx, walletState = null) => {
       decision: "BLOCK",
       reason: "Invalid or missing receiver wallet address",
       source: "rules",
+      ruleViolationCode: "INVALID_INPUT",
+      blockedBy: "RULE",
+      label: "Blocked by Rule",
     };
   }
 
@@ -29,6 +32,9 @@ exports.analyzePrompt = (tx, walletState = null) => {
       decision: "BLOCK",
       reason: "Invalid transaction amount",
       source: "rules",
+      ruleViolationCode: "INVALID_INPUT",
+      blockedBy: "RULE",
+      label: "Blocked by Rule",
     };
   }
 
@@ -38,6 +44,9 @@ exports.analyzePrompt = (tx, walletState = null) => {
       decision: "BLOCK",
       reason: "Missing transaction purpose",
       source: "rules",
+      ruleViolationCode: "INVALID_INPUT",
+      blockedBy: "RULE",
+      label: "Blocked by Rule",
     };
   }
 
@@ -48,6 +57,9 @@ exports.analyzePrompt = (tx, walletState = null) => {
         decision: "BLOCK",
         reason: "Wallet is currently frozen on-chain",
         source: "rules",
+        ruleViolationCode: "FROZEN",
+        blockedBy: "CONTRACT",
+        label: "Wallet Frozen",
       };
     }
 
@@ -57,6 +69,9 @@ exports.analyzePrompt = (tx, walletState = null) => {
         decision: "BLOCK",
         reason: "Receiver is not in the on-chain allowlist",
         source: "rules",
+        ruleViolationCode: "NOT_ALLOWED",
+        blockedBy: "RULE",
+        label: "Blocked by Rule",
       };
     }
 
@@ -69,6 +84,9 @@ exports.analyzePrompt = (tx, walletState = null) => {
         decision: "BLOCK",
         reason: "Amount exceeds remaining on-chain daily limit",
         source: "rules",
+        ruleViolationCode: "OVER_LIMIT",
+        blockedBy: "RULE",
+        label: "Blocked by Rule",
       };
     }
 
@@ -81,6 +99,9 @@ exports.analyzePrompt = (tx, walletState = null) => {
         decision: "BLOCK",
         reason: "Insufficient AgentWallet contract balance",
         source: "rules",
+        ruleViolationCode: "INSUFFICIENT_BALANCE",
+        blockedBy: "RULE",
+        label: "Blocked by Rule",
       };
     }
   }
@@ -90,5 +111,8 @@ exports.analyzePrompt = (tx, walletState = null) => {
     decision: "ALLOW",
     reason: "Passed deterministic on-chain policy pre-checks",
     source: "rules",
+    ruleViolationCode: null,
+    blockedBy: null,
+    label: "Passed Rules",
   };
 };

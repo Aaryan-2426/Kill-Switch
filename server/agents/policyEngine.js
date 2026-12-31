@@ -1,8 +1,9 @@
 exports.checkPolicy = (wallet, evaluation) => {
-  if (wallet.frozen) {
+  if (wallet && wallet.frozen) {
     return {
       allowed: false,
       reason: "Wallet is currently frozen on-chain",
+      blockedBy: "CONTRACT",
     };
   }
 
@@ -10,11 +11,13 @@ exports.checkPolicy = (wallet, evaluation) => {
     return {
       allowed: false,
       reason: evaluation?.reason || "Blocked by policy evaluation",
+      blockedBy: evaluation?.blockedBy || "RULE",
     };
   }
 
   return {
     allowed: true,
-    reason: "Policy checks passed",
+    reason: "Policy and AI checks passed",
+    blockedBy: null,
   };
 };

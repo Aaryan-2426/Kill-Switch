@@ -32,6 +32,7 @@ function createApp(deps = {}) {
 
   if (deps.blockchainClient) app.locals.blockchainClient = deps.blockchainClient;
   if (deps.idempotencyStore) app.locals.idempotencyStore = deps.idempotencyStore;
+  if (deps.geminiEvaluator) app.locals.geminiEvaluator = deps.geminiEvaluator;
   if (deps.isDbConnected) app.locals.isDbConnected = deps.isDbConnected;
   if (deps.TransactionModel) app.locals.TransactionModel = deps.TransactionModel;
   if (deps.LogModel) app.locals.LogModel = deps.LogModel;

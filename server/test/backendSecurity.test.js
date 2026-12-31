@@ -199,6 +199,17 @@ async function startTestServer(overrides = {}) {
     requireAuth,
     blockchainClient,
     idempotencyStore: createIdempotencyStore(),
+    geminiEvaluator:
+      overrides.geminiEvaluator ||
+      (async () => ({
+        decision: "ALLOW",
+        risk: 10,
+        reason: "Mocked AI approval for security test",
+        source: "gemini",
+        blockedBy: null,
+        label: "Allowed by AI",
+        model: "gemini-2.5-flash",
+      })),
     isDbConnected: () =>
       overrides.dbConnected !== undefined ? overrides.dbConnected : true,
     TransactionModel: createMemoryModel(txRecords),
