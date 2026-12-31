@@ -2,7 +2,7 @@
 
 > AI-assisted wallet protection for automated agents: fixed backend rules plus a Gemini review, with hard spending and allowlist limits enforced on-chain by Solidity.
 
-> **Status:** Automated tests (`12` Hardhat contract tests, `22` backend tests), ESLint, and the Vite production build pass. **End-to-end manual testing on local Hardhat with MetaMask and a live Gemini API key is still pending.** This project is a testnet/local prototype and has **not** been audited or verified for mainnet use. Never use real funds or commit private keys.
+> **Status:** Automated tests (`12` Hardhat contract tests, `22` backend tests), ESLint, and the Vite production build pass. **Manual local Hardhat checks passed for allowed transfer, AI block, auto-freeze, blocking while frozen, and MetaMask unfreeze; all other Demo Script items remain untested.** This project is a testnet/local prototype and has **not** been audited or verified for mainnet use. Never use real funds or commit private keys.
 
 ---
 
@@ -200,6 +200,8 @@ npm run build
 
 ## Demo Script
 
+**Manual test status:** Confirmed locally: allowed transfer (step 6), AI block (step 7), auto-freeze (step 8), blocking while frozen, and MetaMask unfreeze (step 9). **All other checklist items, including the on-chain event audit, have not yet been tested.**
+
 1. **Wrong network guard:** Switch MetaMask to Ethereum Mainnet → yellow banner appears, owner actions are disabled. Click **Switch Network** to return to Hardhat Local.
 2. **Connect & Sign In:** Connect **Account #0** (`Owner`), click **Sign In**, and sign the single-use nonce message (`Auth: owner`).
 3. **Account-change session reset:** Switch to **Account #4** (`Agent`) → session clears immediately and prompts re-authentication. Switch back to Account #0.
@@ -214,12 +216,12 @@ npm run build
 
 ## Still Unfinished / Known Limitations
 
-- **Manual end-to-end testing pending:** Automated contract tests, backend tests, ESLint, and Vite production build pass, but full interactive testing on local Hardhat with MetaMask and a live Gemini API key has not been completed yet.
+- **Manual end-to-end testing is partial:** The locally verified scenarios are listed in the Demo Script; all other checklist items remain untested.
 - **Local Hardhat target only:** Deployment and live testing on Sepolia testnet have not yet been performed; the contract is not audited for mainnet or real funds.
 - **Off-chain AI boundary:** The Gemini review is not on-chain and can be bypassed by anyone holding `AGENT_PRIVATE_KEY` (within the smart contract's hard limits).
 - **In-memory backend stores:** Auth nonces, session revocations, rate limiting, and the in-memory idempotency cache reset on server restart (single-instance only; use Redis for multi-instance production).
 - **Missing UI controls for two owner contract functions:** `emergencyWithdraw()` and `changeAgent()` exist and are tested in `AgentWallet.sol`, but do not have dedicated UI forms yet.
-- **No automated frontend E2E / component tests yet:** Frontend changes are verified by ESLint and the Vite production build; manual interactive verification on local Hardhat is still pending.
+- **No automated frontend E2E / component tests yet:** Frontend changes are verified by ESLint and the Vite production build; the manual scenarios listed in the Demo Script are the only interactive checks completed so far.
 - **Legacy unused files left on disk:** `public/assets/aistudio/*.png`, `client/src/components/Cards/RiskCard.jsx`, and `metadata.json` were kept pending explicit approval to remove.
 - **MongoDB dependency for history/analytics:** On-chain contract calls still work without MongoDB, but `GET /api/transactions`, `/api/dashboard`, `/api/logs`, and `/api/alerts` return `503` when MongoDB is disconnected.
 - **Vite bundle size warning:** Production build emits one large JS chunk (`>500 kB`) because route-level code splitting is not configured yet.
