@@ -1,167 +1,319 @@
+const { ethers } = require("ethers");
 const { analyzePrompt } = require("../agents/riskAgent");
 const { checkPolicy } = require("../agents/policyEngine");
-const contract = require("../config/blockchain");
+const defaultContract = require("../config/blockchain");
+const { isDbConnected } = require("../config/db");
+const { classifyTransferReceipt } = require("../utils/contractEvents");
+const { validateTransferInput } = require("../utils/validation");
+const { defaultIdempotencyStore } = require("../utils/idempotency");
 
-const Transaction = require("../models/Transaction");
-const Log = require("../models/Log");
-const Alert = require("../models/Alert");
-const { memoryTransactions, memoryLogs, memoryAlerts } = require("../utils/store");
+const DefaultTransaction = require("../models/Transaction");
+const DefaultLog = require("../models/Log");
+const DefaultAlert = require("../models/Alert");
 
-const THREATS = [
-    "Receiver not in allowlist (Unknown or untrusted wallet)",
-    "Suspicious transaction purpose indicating malicious activity",
-    "Unknown or untrusted recipient wallet"
-];
+function getDeps(req) {
+  const locals = req.app?.locals || {};
+  return {
+    blockchain: locals.blockchainClient || defaultContract.getClient(),
+    idempotency: locals.idempotencyStore || defaultIdempotencyStore,
+    dbConnected:
+      typeof locals.isDbConnected === "function"
+        ? locals.isDbConnected
+        : isDbConnected,
+    Transaction: locals.TransactionModel || DefaultTransaction,
+    Log: locals.LogModel || DefaultLog,
+    Alert: locals.AlertModel || DefaultAlert,
+  };
+}
+
+async function safeDbCreate(Model, dbConnected, doc) {
+  if (!dbConnected()) return { saved: false, record: null };
+  try {
+    const record = await Model.create(doc);
+    return { saved: true, record };
+  } catch (err) {
+    return { saved: false, record: null, error: err.message };
+  }
+}
 
 exports.analyze = async (req, res) => {
-    try {
-        const { receiver, amount, purpose } = req.body;
+  const { blockchain, idempotency, dbConnected, Transaction, Log, Alert } =
+    getDeps(req);
 
-        const ai = analyzePrompt({
-            receiver,
-            amount,
-            purpose
+  const headerKey = req.headers?.["idempotency-key"] || "";
+  const validation = validateTransferInput(req.body, headerKey);
+  if (!validation.valid) {
+    return res.status(400).json({
+      success: false,
+      message: validation.errors.join("; "),
+      errors: validation.errors,
+    });
+  }
+
+  const { receiver, amountEth, amountWei, purpose, requestId } =
+    validation.value;
+  const caller = req.auth?.address || "unknown";
+  const fingerprint = idempotency.buildFingerprint({
+    caller,
+    receiver,
+    amountWei,
+    purpose,
+  });
+
+  // 1. Atomic in-memory lock to block concurrent races and replays
+  const lock = idempotency.acquire({ requestId, fingerprint });
+  if (!lock.acquired) {
+    return res.status(409).json({
+      success: false,
+      duplicate: true,
+      message: lock.reason,
+    });
+  }
+
+  let txSubmitted = false;
+
+  try {
+    // 2. Database duplicate check when MongoDB is connected
+    if (requestId && dbConnected()) {
+      const existing = await Transaction.findOne({ requestId });
+      if (existing) {
+        idempotency.finish({
+          requestId,
+          fingerprint,
+          result: { outcome: existing.status, txHash: existing.txHash },
+          persist: true,
         });
-
-        let frozen = false;
-        try {
-            frozen = await contract.frozen();
-        } catch (e) {
-            frozen = false;
-        }
-
-        const wallet = { frozen };
-
-        // 1. Check Auto-Freeze FIRST for real security threats before policy check
-        const isRealThreat = THREATS.includes(ai.reason);
-
-        let autoFrozen = false;
-        if (isRealThreat && !wallet.frozen) {
-            try {
-                const tx = await contract.freeze();
-                if (tx && tx.wait) await tx.wait();
-            } catch (e) {
-                console.warn("Mock freeze executed");
-            }
-            autoFrozen = true;
-
-            const freezeTx = {
-                action: "AUTO FREEZE",
-                description: `AI Auto-Freeze Triggered: ${ai.reason}`,
-                txHash: "0x1234567890abcdef",
-                createdAt: new Date()
-            };
-            memoryTransactions.unshift(freezeTx);
-            await Transaction.create(freezeTx).catch(() => {});
-
-            const freezeLog = {
-                action: "AUTO FREEZE",
-                description: ai.reason,
-                createdAt: new Date()
-            };
-            memoryLogs.unshift(freezeLog);
-            await Log.create(freezeLog).catch(() => {});
-
-            const freezeAlert = {
-                level: "HIGH",
-                message: `AI blocked transaction and auto-froze wallet: ${ai.reason}`,
-                createdAt: new Date()
-            };
-            memoryAlerts.unshift(freezeAlert);
-            await Alert.create(freezeAlert).catch(() => {});
-
-            return res.json({
-                success: false,
-                ai,
-                policy: { allowed: false, reason: "Wallet auto-frozen due to high threat risk" },
-                autoFrozen: true,
-                transferHash: null,
-                message: "High risk security threat detected. Transaction blocked and wallet auto-frozen."
-            });
-        }
-
-        // 2. Check general policy after threat check
-        const policy = checkPolicy(wallet, ai);
-        if (wallet.frozen || !policy.allowed) {
-            const blockTx = {
-                action: "BLOCKED",
-                description: `Blocked: ${policy.reason || ai.reason}`,
-                txHash: "",
-                createdAt: new Date()
-            };
-            memoryTransactions.unshift(blockTx);
-            await Transaction.create(blockTx).catch(() => {});
-
-            return res.json({
-                success: false,
-                ai,
-                policy,
-                autoFrozen: false,
-                transferHash: null,
-                message: policy.reason || ai.reason
-            });
-        }
-
-        // 3. Execute Transfer if approved
-        let transferHash = null;
-        const walletMap = {
-            "Vendor Wallet": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-            "Treasury Wallet": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-            "Savings Wallet": "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
-        };
-
-        const recipient = walletMap[receiver];
-        if (!recipient) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid recipient address mapping"
-            });
-        }
-
-        try {
-            const { ethers } = require("ethers");
-            const tx = await contract.secureTransfer(
-                recipient,
-                ethers.parseEther((amount || "1").toString())
-            );
-            if (tx && tx.wait) await tx.wait();
-            transferHash = tx?.hash || "0xabcdef1234567890";
-        } catch (e) {
-            return res.status(500).json({
-                success: false,
-                message: "Secure transfer failed on-chain: " + e.message
-            });
-        }
-
-        const transferTx = {
-            action: "TRANSFER",
-            description: `${amount} ETH sent to ${receiver}`,
-            txHash: transferHash,
-            createdAt: new Date()
-        };
-        memoryTransactions.unshift(transferTx);
-        await Transaction.create(transferTx).catch(() => {});
-
-        const transferLog = {
-            action: "TRANSFER",
-            description: `${amount} ETH sent to ${receiver}`,
-            createdAt: new Date()
-        };
-        memoryLogs.unshift(transferLog);
-        await Log.create(transferLog).catch(() => {});
-
-        res.json({
-            success: true,
-            ai,
-            policy,
-            autoFrozen,
-            transferHash
+        return res.status(409).json({
+          success: false,
+          duplicate: true,
+          message: "Duplicate transfer request (already recorded in database)",
         });
-
-    } catch (err) {
-        res.status(500).json({
-            success: false,
-            message: err.message
-        });
+      }
     }
+
+    // 3. Ensure blockchain + agent signer are configured (no mock fallback)
+    if (!blockchain.configured || !blockchain.readContract) {
+      idempotency.release({ requestId, fingerprint });
+      return res.status(503).json({
+        success: false,
+        message: `Blockchain not configured: ${blockchain.reason || "missing RPC_URL or CONTRACT_ADDRESS"}`,
+      });
+    }
+
+    if (!blockchain.hasAgentSigner || !blockchain.agentContract) {
+      idempotency.release({ requestId, fingerprint });
+      return res.status(503).json({
+        success: false,
+        message:
+          "Agent signer is not configured on the server (set AGENT_PRIVATE_KEY in server/.env).",
+      });
+    }
+
+    // 4. Read real on-chain policy state
+    const read = blockchain.readContract;
+    const [frozen, isAllowed, remainingLimitWei, contractBalanceWei] =
+      await Promise.all([
+        read.frozen(),
+        read.allowlist(receiver),
+        read.getRemainingDailyLimit(),
+        blockchain.provider.getBalance(blockchain.contractAddress),
+      ]);
+
+    const walletState = {
+      frozen,
+      isAllowed,
+      remainingLimitWei,
+      contractBalanceWei,
+    };
+
+    // 5. Run deterministic pre-check rules (Step 4 adds Gemini after this)
+    const evaluation = analyzePrompt(
+      { receiver, amount: amountEth, purpose },
+      walletState
+    );
+    const policy = checkPolicy(walletState, evaluation);
+
+    if (!policy.allowed) {
+      const blockedDoc = {
+        action: "BLOCKED",
+        status: "BLOCKED",
+        description: `Blocked before execution: ${policy.reason}`,
+        txHash: "",
+        to: receiver,
+        amount: amountEth,
+        risk: evaluation.risk,
+        reason: policy.reason,
+        actor: caller,
+        verifiedOnChain: false,
+        ...(requestId ? { requestId } : {}),
+      };
+
+      const saved = await safeDbCreate(Transaction, dbConnected, blockedDoc);
+      await safeDbCreate(Log, dbConnected, {
+        action: "BLOCKED",
+        description: `${amountEth} ETH to ${receiver} blocked: ${policy.reason}`,
+      });
+      await safeDbCreate(Alert, dbConnected, {
+        level: evaluation.risk >= 90 ? "HIGH" : "MEDIUM",
+        message: `Transfer blocked: ${policy.reason}`,
+      });
+
+      const responsePayload = {
+        success: false,
+        outcome: "BLOCKED",
+        evaluation,
+        ai: evaluation,
+        policy,
+        autoFrozen: false,
+        transferHash: null,
+        dbSaved: saved.saved,
+        message: policy.reason,
+      };
+      idempotency.finish({
+        requestId,
+        fingerprint,
+        result: responsePayload,
+        persist: Boolean(requestId),
+      });
+      return res.json(responsePayload);
+    }
+
+    // 6. Execute secureTransfer using the restricted agent signer
+    txSubmitted = true;
+    const tx = await blockchain.agentContract.secureTransfer(receiver, amountWei);
+    const receipt = await tx.wait();
+
+    // 7. Decide ALLOWED vs BLOCKED strictly from emitted contract events,
+    // NEVER from receipt.status === 1 alone.
+    const classification = classifyTransferReceipt(
+      blockchain.agentContract.interface,
+      receipt,
+      blockchain.contractAddress
+    );
+
+    if (classification.outcome === "ALLOWED") {
+      const doc = {
+        action: "TRANSFER",
+        status: "ALLOWED",
+        description: `${amountEth} ETH sent to ${receiver}`,
+        txHash: receipt.hash || tx.hash,
+        to: receiver,
+        amount: amountEth,
+        risk: evaluation.risk,
+        reason: evaluation.reason,
+        actor: caller,
+        verifiedOnChain: true,
+        ...(requestId ? { requestId } : {}),
+      };
+
+      const saved = await safeDbCreate(Transaction, dbConnected, doc);
+      await safeDbCreate(Log, dbConnected, {
+        action: "TRANSFER",
+        description: `${amountEth} ETH sent to ${receiver} (tx ${doc.txHash})`,
+      });
+
+      const responsePayload = {
+        success: true,
+        outcome: "ALLOWED",
+        evaluation,
+        ai: evaluation,
+        policy,
+        autoFrozen: false,
+        transferHash: doc.txHash,
+        events: classification.events,
+        dbSaved: saved.saved,
+      };
+      idempotency.finish({
+        requestId,
+        fingerprint,
+        result: responsePayload,
+        persist: Boolean(requestId),
+      });
+      return res.json(responsePayload);
+    }
+
+    // On-chain block (receipt.status may be 1, e.g. persistent auto-freeze!)
+    const isAutoFreeze = classification.autoFrozen;
+    const blockReason = classification.reason || "Blocked by smart contract";
+    const blockedDoc = {
+      action: isAutoFreeze ? "AUTO_FREEZE" : "BLOCKED",
+      status: isAutoFreeze ? "AUTO_FREEZE" : "BLOCKED",
+      description: isAutoFreeze
+        ? `On-chain auto-freeze triggered: ${blockReason}`
+        : `Blocked on-chain: ${blockReason}`,
+      txHash: receipt?.hash || tx.hash,
+      to: receiver,
+      amount: amountEth,
+      risk: 95,
+      reason: blockReason,
+      actor: caller,
+      verifiedOnChain: true,
+      ...(requestId ? { requestId } : {}),
+    };
+
+    const saved = await safeDbCreate(Transaction, dbConnected, blockedDoc);
+    await safeDbCreate(Log, dbConnected, {
+      action: blockedDoc.action,
+      description: `${blockedDoc.description} (tx ${blockedDoc.txHash})`,
+    });
+    await safeDbCreate(Alert, dbConnected, {
+      level: "HIGH",
+      message: blockedDoc.description,
+    });
+
+    const responsePayload = {
+      success: false,
+      outcome: "BLOCKED",
+      evaluation: {
+        ...evaluation,
+        decision: "BLOCK",
+        risk: 95,
+        reason: blockReason,
+        source: "contract-event",
+      },
+      ai: {
+        ...evaluation,
+        decision: "BLOCK",
+        risk: 95,
+        reason: blockReason,
+        source: "contract-event",
+      },
+      policy: {
+        allowed: false,
+        reason: blockReason,
+      },
+      autoFrozen: isAutoFreeze,
+      transferHash: blockedDoc.txHash,
+      events: classification.events,
+      dbSaved: saved.saved,
+      message: isAutoFreeze
+        ? `Transfer blocked on-chain and wallet auto-frozen: ${blockReason}`
+        : `Transfer blocked on-chain: ${blockReason}`,
+    };
+
+    idempotency.finish({
+      requestId,
+      fingerprint,
+      result: responsePayload,
+      persist: Boolean(requestId),
+    });
+    return res.json(responsePayload);
+  } catch (err) {
+    if (!txSubmitted) {
+      idempotency.release({ requestId, fingerprint });
+    } else {
+      // Keep requestId locked when a tx was submitted so a retry cannot double-spend
+      idempotency.finish({
+        requestId,
+        fingerprint,
+        result: { outcome: "UNKNOWN", error: err.message },
+        persist: Boolean(requestId),
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: `Transfer processing failed: ${err.message}`,
+    });
+  }
 };

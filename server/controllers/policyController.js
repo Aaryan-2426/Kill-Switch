@@ -1,54 +1,70 @@
-const contract = require("../config/blockchain");
-const Policy = require("../models/Policy");
-const Log = require("../models/Log");
+const { ethers } = require("ethers");
+const defaultContract = require("../config/blockchain");
+
+function getBlockchain(req) {
+  return req.app?.locals?.blockchainClient || defaultContract.getClient();
+}
 
 exports.getPolicy = async (req, res) => {
-  try {
-    const dailyLimit = await contract.dailyLimit();
-    const frozen = await contract.frozen();
+  const blockchain = getBlockchain(req);
 
-    res.json({
-      success: true,
-      dailyLimit: dailyLimit.toString(),
+  if (!blockchain.configured || !blockchain.readContract) {
+    return res.status(503).json({
+      success: false,
+      message: `Blockchain not configured: ${blockchain.reason || "missing RPC_URL or CONTRACT_ADDRESS"}`,
+    });
+  }
+
+  try {
+    const c = blockchain.readContract;
+    const [
+      owner,
+      aiAgent,
+      dailyLimitWei,
+      spentTodayWei,
+      remainingWei,
       frozen,
+      autoFreezeEnabled,
+      allowedWallets,
+    ] = await Promise.all([
+      c.owner(),
+      c.aiAgent(),
+      c.dailyLimit(),
+      c.getCurrentSpentToday(),
+      c.getRemainingDailyLimit(),
+      c.frozen(),
+      c.autoFreezeEnabled(),
+      c.getAllowedWallets(),
+    ]);
+
+    return res.json({
+      success: true,
+      owner,
+      aiAgent,
+      contractAddress: blockchain.contractAddress,
+      dailyLimitWei: dailyLimitWei.toString(),
+      dailyLimit: ethers.formatEther(dailyLimitWei),
+      spentTodayWei: spentTodayWei.toString(),
+      spentToday: ethers.formatEther(spentTodayWei),
+      remainingLimitWei: remainingWei.toString(),
+      remainingLimit: ethers.formatEther(remainingWei),
+      frozen,
+      autoFreezeEnabled,
+      allowedWallets,
     });
   } catch (err) {
-    res.status(500).json({
+    return res.status(503).json({
       success: false,
-      message: err.message,
+      message: `Failed to read on-chain policy: ${err.message}`,
     });
   }
 };
 
+// Owner actions must NEVER be signed by the backend server.
 exports.updatePolicy = async (req, res) => {
-  try {
-
-    const { limit } = req.body;
-
-    const tx = await contract.changeLimit(limit);
-
-    await tx.wait();
-
-    await Policy.create({
-      dailyLimit: limit,
-      frozen: await contract.frozen(),
-    });
-
-    await Log.create({
-      action: "POLICY_UPDATE",
-      description: `Daily limit changed to ${limit}`,
-    });
-
-    res.json({
-      success: true,
-      message: "Policy Updated",
-      txHash: tx.hash,
-    });
-
-  } catch (err) {
-    res.status(500).json({
-      success: false,
-      message: err.message,
-    });
-  }
+  return res.status(403).json({
+    success: false,
+    message:
+      "Forbidden: updating policy rules is an owner-only action and must be signed directly with MetaMask.",
+  });
 };

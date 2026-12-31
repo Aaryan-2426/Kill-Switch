@@ -1,53 +1,94 @@
-exports.analyzePrompt = (tx) => {
-    const { receiver, amount, purpose = "" } = tx || {};
+const { ethers } = require("ethers");
 
-    let risk = 5;
-    let decision = "ALLOW";
-    let reason = "Transaction looks safe";
+/**
+ * Deterministic pre-check rules run BEFORE any AI review (Gemini layer added in Step 4).
+ * Uses real on-chain policy state (frozen, allowlist, dailyLimit, remainingLimit)
+ * instead of hardcoded wallet names or thresholds.
+ */
+exports.analyzePrompt = (tx, walletState = null) => {
+  const { receiver, amount, purpose = "" } = tx || {};
 
-    if (!receiver || receiver === "" || receiver === "SelectWallet" || receiver === "Select Wallet") {
-        return { risk: 99, decision: "BLOCK", reason: "Receiver wallet not specified" };
-    }
-
-    const numAmount = Number(amount);
-    if (isNaN(numAmount) || numAmount <= 0) {
-        return { risk: 99, decision: "BLOCK", reason: "Invalid transaction amount" };
-    }
-
-    if (!purpose || typeof purpose !== 'string' || purpose.trim() === "") {
-        return { risk: 90, decision: "BLOCK", reason: "Missing transaction purpose" };
-    }
-
-    const allowedWallets = [
-        "Vendor Wallet",
-        "Treasury Wallet",
-        "Savings Wallet"
-    ];
-
-    const lowerPurpose = purpose.toLowerCase();
-    const maliciousKeywords = ["exploit", "drain", "steal", "ransom", "malware", "phish"];
-    const hasMaliciousKeyword = maliciousKeywords.some(kw => {
-        const regex = new RegExp(`\\b${kw}\\b`, 'i');
-        return regex.test(lowerPurpose);
-    });
-
-    if (!allowedWallets.includes(receiver)) {
-        risk = 95;
-        decision = "BLOCK";
-        reason = "Receiver not in allowlist (Unknown or untrusted wallet)";
-    } else if (numAmount > 10) {
-        risk = 90;
-        decision = "BLOCK";
-        reason = "Amount exceeds daily limit policy threshold";
-    } else if (hasMaliciousKeyword) {
-        risk = 92;
-        decision = "BLOCK";
-        reason = "Suspicious transaction purpose indicating malicious activity";
-    }
-
+  if (!receiver || !ethers.isAddress(receiver)) {
     return {
-        risk,
-        decision,
-        reason
+      risk: 99,
+      decision: "BLOCK",
+      reason: "Invalid or missing receiver wallet address",
+      source: "rules",
     };
+  }
+
+  let amountWei;
+  try {
+    amountWei = ethers.parseEther(String(amount).trim());
+    if (amountWei <= 0n) {
+      throw new Error("Amount must be positive");
+    }
+  } catch {
+    return {
+      risk: 99,
+      decision: "BLOCK",
+      reason: "Invalid transaction amount",
+      source: "rules",
+    };
+  }
+
+  if (!purpose || typeof purpose !== "string" || purpose.trim() === "") {
+    return {
+      risk: 90,
+      decision: "BLOCK",
+      reason: "Missing transaction purpose",
+      source: "rules",
+    };
+  }
+
+  if (walletState) {
+    if (walletState.frozen) {
+      return {
+        risk: 100,
+        decision: "BLOCK",
+        reason: "Wallet is currently frozen on-chain",
+        source: "rules",
+      };
+    }
+
+    if (walletState.isAllowed === false) {
+      return {
+        risk: 95,
+        decision: "BLOCK",
+        reason: "Receiver is not in the on-chain allowlist",
+        source: "rules",
+      };
+    }
+
+    if (
+      typeof walletState.remainingLimitWei === "bigint" &&
+      amountWei > walletState.remainingLimitWei
+    ) {
+      return {
+        risk: 90,
+        decision: "BLOCK",
+        reason: "Amount exceeds remaining on-chain daily limit",
+        source: "rules",
+      };
+    }
+
+    if (
+      typeof walletState.contractBalanceWei === "bigint" &&
+      amountWei > walletState.contractBalanceWei
+    ) {
+      return {
+        risk: 85,
+        decision: "BLOCK",
+        reason: "Insufficient AgentWallet contract balance",
+        source: "rules",
+      };
+    }
+  }
+
+  return {
+    risk: 10,
+    decision: "ALLOW",
+    reason: "Passed deterministic on-chain policy pre-checks",
+    source: "rules",
+  };
 };
